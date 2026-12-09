@@ -3,11 +3,11 @@ import RecapAccessForm from "@/components/recap/RecapAccessForm";
 
 export const metadata: Metadata = {
   title: "Recap Access | Odyssey 2026",
-  description: "Secure access to the Odyssey 2026 post-event recap.",
+  description: "Access the Odyssey 2026 post-event recap.",
   robots: { index: false, follow: false },
   openGraph: {
     title: "Odyssey 2026 Recap | BOT Consulting",
-    description: "Secure access to the Odyssey 2026 post-event recap.",
+    description: "Access the Odyssey 2026 post-event recap.",
     url: "/access",
     images: [
       {
