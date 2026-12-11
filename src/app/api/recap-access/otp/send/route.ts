@@ -1,15 +1,25 @@
 import { NextRequest, NextResponse } from "next/server";
 import { sendRecapAccessOtpEmail } from "@/lib/email/sendRecapAccessOtpEmail";
-import { getRecapEligibility, isHubSpotRecapAccessConfigured } from "@/lib/hubspot/recapAccess";
-import { generateOtp, hashValue, normalizeEmail, OTP_RESEND_COOLDOWN_MS, OTP_TTL_MS } from "@/lib/otp";
+import { hashValue, generateOtp, normalizeEmail, OTP_RESEND_COOLDOWN_MS, OTP_TTL_MS } from "@/lib/otp";
 import { checkRateLimit, getClientIp } from "@/lib/rateLimit";
-import { isSupabaseAdminConfigured, supabaseAdmin } from "@/lib/supabase/admin";
+import { supabaseAdmin, isSupabaseConfigured } from "@/lib/supabase/admin";
 import { validateTurnstile } from "@/lib/turnstile";
+import { RECAP_ALLOWED_EMAIL_REGEX } from "@/lib/validators";
 
 export const dynamic = "force-dynamic";
 
-function validEmail(email: string): boolean {
-  return /^\S+@\S+\.\S+$/.test(email) && email.length <= 254;
+async function isEmailAllowed(email: string): Promise<boolean> {
+  if (RECAP_ALLOWED_EMAIL_REGEX.test(email)) return true;
+
+  const { data, error } = await supabaseAdmin
+    .from("recap_access_allowlist")
+    .select("email")
+    .eq("email", email)
+    .eq("is_active", true)
+    .maybeSingle();
+
+  if (error) throw error;
+  return Boolean(data);
 }
 
 export async function POST(request: NextRequest) {
@@ -18,10 +28,10 @@ export async function POST(request: NextRequest) {
     const email = normalizeEmail(body.email);
     const captchaToken = String(body.captchaToken ?? "");
 
-    if (!validEmail(email)) {
+    if (!/^\S+@\S+\.\S+$/.test(email) || email.length > 254) {
       return NextResponse.json({ success: false, error: "Enter a valid email address." }, { status: 400 });
     }
-    if (!isSupabaseAdminConfigured() || !isHubSpotRecapAccessConfigured()) {
+    if (!isSupabaseConfigured()) {
       return NextResponse.json({ success: false, error: "Access verification is temporarily unavailable." }, { status: 503 });
     }
 
@@ -40,17 +50,16 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ success: false, error: "Access verification is temporarily unavailable." }, { status: 503 });
     }
     if (!captcha.success) {
-      const error = captcha.reason === "hostname-mismatch"
-        ? "Human verification succeeded, but this website address is not approved for recap access yet."
-        : "Please complete the human verification and try again.";
-      return NextResponse.json({ success: false, error }, { status: 400 });
+      if (captcha.reason === "hostname-mismatch") {
+        return NextResponse.json(
+          { success: false, error: "Human verification succeeded, but this website address is not approved for recap access yet." },
+          { status: 400 }
+        );
+      }
+      return NextResponse.json({ success: false, error: "Please complete the human verification and try again." }, { status: 400 });
     }
 
-    const eligibility = await getRecapEligibility(email);
-    if (eligibility.status === "unavailable") {
-      return NextResponse.json({ success: false, error: "Access verification is temporarily unavailable." }, { status: 503 });
-    }
-    if (eligibility.status === "denied") {
+    if (!(await isEmailAllowed(email))) {
       return NextResponse.json(
         { success: false, error: "This email address is not authorised to view the recap." },
         { status: 403 }

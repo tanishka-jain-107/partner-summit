@@ -2,7 +2,7 @@ import Link from "next/link";
 import { SUMMIT_EMAIL } from "@/data/site";
 
 const footerLinks = [
-  { label: "Odyssey 2026 recap", href: "/access?next=/recap" },
+  { label: "Odyssey 2026 recap", href: "/recap" },
   { label: "Highlights", href: "/highlights" },
   { label: "Session insights", href: "/insights" },
   { label: "Photo gallery", href: "/gallery" },

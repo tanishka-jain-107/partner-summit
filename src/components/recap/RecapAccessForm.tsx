@@ -15,16 +15,17 @@ declare global {
 
 const COOLDOWN_SECONDS = 60;
 
-function safeDestination(value: string | null): string {
-  if (!value || !value.startsWith("/") || value.startsWith("//")) return "/recap";
-  return value;
-}
-
 function turnstileErrorMessage(errorCode?: string): string {
   if (errorCode === "110200") {
     return "Human verification is not authorised for this website address yet. Please contact the summit team.";
   }
+
   return "Human verification could not load. Please refresh the page or try again in a private window.";
+}
+
+function safeDestination(value: string | null): string {
+  if (!value || !value.startsWith("/") || value.startsWith("//")) return "/recap";
+  return value;
 }
 
 export default function RecapAccessForm() {
@@ -40,6 +41,7 @@ export default function RecapAccessForm() {
   const [captchaError, setCaptchaError] = useState("");
   const captchaContainerRef = useRef<HTMLDivElement>(null);
   const widgetIdRef = useRef<string | null>(null);
+
   const siteKey = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY;
 
   useEffect(() => {
@@ -80,8 +82,8 @@ export default function RecapAccessForm() {
     if (widgetIdRef.current) window.turnstile?.reset(widgetIdRef.current);
   };
 
-  const sendCode = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
+  const sendCode = async (event?: FormEvent) => {
+    event?.preventDefault();
     setError("");
     setNotice("");
 
@@ -111,7 +113,7 @@ export default function RecapAccessForm() {
     }
   };
 
-  const verifyCode = async (event: FormEvent<HTMLFormElement>) => {
+  const verifyCode = async (event: FormEvent) => {
     event.preventDefault();
     setError("");
     setNotice("");
@@ -126,7 +128,8 @@ export default function RecapAccessForm() {
       const result = await response.json();
       if (!response.ok || !result.success) throw new Error(result.error || "We could not verify the code.");
 
-      window.location.assign(safeDestination(new URLSearchParams(window.location.search).get("next")));
+      const destination = safeDestination(new URLSearchParams(window.location.search).get("next"));
+      window.location.assign(destination);
     } catch (requestError) {
       setError(requestError instanceof Error ? requestError.message : "We could not verify the code.");
     } finally {
@@ -161,7 +164,9 @@ export default function RecapAccessForm() {
               Verify your email to revisit the people, ideas and moments from Partner Summit ’26.
             </p>
             <div className="mt-12 border-t border-white/15 pt-6 text-small leading-relaxed text-cream/65">
-              Access is limited to approved summit contacts. Your contact details and access eligibility are managed securely by HubSpot.
+              Please acces the recap section with the email ID you used for RSVP.
+              Thanks!
+              Please feel free to reach out if you face any issues.
             </div>
           </div>
 
@@ -188,8 +193,8 @@ export default function RecapAccessForm() {
                 <div className="mt-5 min-h-[65px]" ref={captchaContainerRef} />
                 {!siteKey && <p className="mt-3 text-small text-orange-deep">Human verification is not configured yet. Please contact the summit team.</p>}
                 {captchaError && <p className="mt-3 border-l-2 border-orange-bright bg-panel-orange px-4 py-3 text-small text-ink" role="alert">{captchaError}</p>}
-                {error && <p className="mt-5 border-l-2 border-orange-bright bg-panel-orange px-4 py-3 text-small text-ink" role="alert">{error}</p>}
 
+                {error && <p className="mt-5 border-l-2 border-orange-bright bg-panel-orange px-4 py-3 text-small text-ink" role="alert">{error}</p>}
                 <button
                   type="submit"
                   disabled={submitting || !siteKey || !captchaToken}

@@ -12,7 +12,7 @@ export async function sendRecapAccessOtpEmail(
 
   const recipient = escapeHtml(email);
   const resend = new Resend(apiKey);
-  const from = process.env.RECAP_ACCESS_FROM_EMAIL || process.env.RESEND_FROM_EMAIL || "Odyssey Partner Summit <partnersummit@botconsulting.io>";
+  const from = process.env.RECAP_ACCESS_FROM_EMAIL || "Odyssey Partner Summit <partnersummit@botconsulting.io>";
 
   try {
     const result = await resend.emails.send({
@@ -44,6 +44,7 @@ export async function sendRecapAccessOtpEmail(
       console.error("Recap access OTP dispatch failed:", result.error);
       return { success: false, error: "We could not send the code. Please try again shortly." };
     }
+
     return { success: true };
   } catch (error) {
     console.error("Recap access OTP dispatch failed:", error);

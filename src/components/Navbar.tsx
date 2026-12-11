@@ -3,10 +3,11 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef } from "react";
+import RecapLogoutButton from "@/components/recap/RecapLogoutButton";
 
 const navLinks = [
   { label: "Home", href: "/" },
-  { label: "Recap", href: "/access?next=/recap" },
+  { label: "Recap", href: "/recap" },
   { label: "Sessions", href: "/sessions" },
   { label: "Itinerary", href: "/itinerary" },
   { label: "Guests and Speakers", href: "/speakers" },
@@ -48,14 +49,13 @@ export default function Navbar() {
   };
 
   const isLinkActive = (href: string) => {
-    const path = href.split("?")[0];
-    if (path === "/") {
+    if (href === "/") {
       return pathname === "/";
     }
-    if (path.startsWith("/#")) {
+    if (href.startsWith("/#")) {
       return false;
     }
-    return pathname === path || pathname.startsWith(`${path}/`);
+    return pathname === href || pathname.startsWith(`${href}/`);
   };
 
   return (
@@ -89,6 +89,8 @@ export default function Navbar() {
               );
             })}
           </div>
+
+          <RecapLogoutButton />
 
           {/* Lands on the footer's Support block — the address and numbers live there already. */}
           <Link

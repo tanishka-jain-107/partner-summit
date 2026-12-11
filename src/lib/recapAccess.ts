@@ -9,6 +9,8 @@ type RecapAccessPayload = {
 const encoder = new TextEncoder();
 
 function asBufferSource(value: Uint8Array): BufferSource {
+  // TypeScript's DOM definitions distinguish ArrayBuffer from SharedArrayBuffer more narrowly
+  // than the Web Crypto runtime does for these freshly created byte arrays.
   return value as unknown as BufferSource;
 }
 
@@ -26,15 +28,16 @@ function base64UrlDecode(value: string): Uint8Array {
 }
 
 function sessionSecret(): string {
-  // RECAP_ACCESS_SESSION_SECRET is preferred so session signing can be rotated
-  // independently. The fallback keeps existing deployments working until it is set.
   const secret =
     process.env.RECAP_ACCESS_SESSION_SECRET ||
     process.env.SUPABASE_SECRET_KEY ||
     process.env.SUPABASE_SERVICE_ROLE_KEY ||
     process.env.SUPABASE_KEY;
 
-  if (!secret) throw new Error("Recap access session signing is not configured.");
+  if (!secret) {
+    throw new Error("Recap access session signing is not configured.");
+  }
+
   return secret;
 }
 
@@ -78,7 +81,9 @@ export async function verifyRecapAccessToken(token: string | undefined): Promise
     if (!signatureIsValid) return null;
 
     const payload = JSON.parse(new TextDecoder().decode(base64UrlDecode(encodedPayload))) as RecapAccessPayload;
-    if (!payload.email || !Number.isFinite(payload.exp) || payload.exp <= Math.floor(Date.now() / 1000)) return null;
+    if (!payload.email || !Number.isFinite(payload.exp) || payload.exp <= Math.floor(Date.now() / 1000)) {
+      return null;
+    }
 
     return payload;
   } catch {

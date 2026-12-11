@@ -1,13 +1,21 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getRecapEligibility, isHubSpotRecapAccessConfigured } from "@/lib/hubspot/recapAccess";
-import { hashValue, normalizeEmail, OTP_MAX_ATTEMPTS } from "@/lib/otp";
 import { createRecapAccessToken, RECAP_ACCESS_COOKIE, RECAP_ACCESS_SESSION_SECONDS } from "@/lib/recapAccess";
-import { isSupabaseAdminConfigured, supabaseAdmin } from "@/lib/supabase/admin";
+import { hashValue, normalizeEmail, OTP_MAX_ATTEMPTS } from "@/lib/otp";
+import { supabaseAdmin, isSupabaseConfigured } from "@/lib/supabase/admin";
+import { RECAP_ALLOWED_EMAIL_REGEX } from "@/lib/validators";
 
 export const dynamic = "force-dynamic";
 
-function validEmail(email: string): boolean {
-  return /^\S+@\S+\.\S+$/.test(email) && email.length <= 254;
+async function isEmailAllowed(email: string): Promise<boolean> {
+  if (RECAP_ALLOWED_EMAIL_REGEX.test(email)) return true;
+  const { data, error } = await supabaseAdmin
+    .from("recap_access_allowlist")
+    .select("email")
+    .eq("email", email)
+    .eq("is_active", true)
+    .maybeSingle();
+  if (error) throw error;
+  return Boolean(data);
 }
 
 export async function POST(request: NextRequest) {
@@ -16,23 +24,14 @@ export async function POST(request: NextRequest) {
     const email = normalizeEmail(body.email);
     const code = String(body.code ?? "").trim();
 
-    if (!validEmail(email) || !/^\d{6}$/.test(code)) {
+    if (!/^\S+@\S+\.\S+$/.test(email) || !/^\d{6}$/.test(code)) {
       return NextResponse.json({ success: false, error: "Enter the six-digit code from your email." }, { status: 400 });
     }
-    if (!isSupabaseAdminConfigured() || !isHubSpotRecapAccessConfigured()) {
+    if (!isSupabaseConfigured()) {
       return NextResponse.json({ success: false, error: "Access verification is temporarily unavailable." }, { status: 503 });
     }
-
-    // A contact can be revoked in HubSpot between requesting and entering a code.
-    const eligibility = await getRecapEligibility(email);
-    if (eligibility.status === "unavailable") {
-      return NextResponse.json({ success: false, error: "Access verification is temporarily unavailable." }, { status: 503 });
-    }
-    if (eligibility.status === "denied") {
-      return NextResponse.json(
-        { success: false, error: "This email address is not authorised to view the recap." },
-        { status: 403 }
-      );
+    if (!(await isEmailAllowed(email))) {
+      return NextResponse.json({ success: false, error: "This email address is not authorised to view the recap." }, { status: 403 });
     }
 
     const { data: otp, error: readError } = await supabaseAdmin
@@ -50,18 +49,9 @@ export async function POST(request: NextRequest) {
     if (new Date(otp.expires_at).getTime() <= Date.now()) {
       return NextResponse.json({ success: false, error: "This code has expired. Request a new one." }, { status: 400 });
     }
-
-    const expectedHash = hashValue(`${email}:${code}`);
-    if (expectedHash !== otp.code_hash) {
+    if (hashValue(`${email}:${code}`) !== otp.code_hash) {
       const attempts = otp.attempts + 1;
-      const { error: updateError } = await supabaseAdmin
-        .from("recap_access_otps")
-        .update({ attempts })
-        .eq("email", email)
-        .eq("attempts", otp.attempts)
-        .eq("code_hash", otp.code_hash);
-      if (updateError) throw updateError;
-
+      await supabaseAdmin.from("recap_access_otps").update({ attempts }).eq("email", email);
       const remaining = OTP_MAX_ATTEMPTS - attempts;
       return NextResponse.json(
         { success: false, error: remaining > 0 ? `Incorrect code. ${remaining} attempt${remaining === 1 ? "" : "s"} left.` : "Too many incorrect attempts. Request a new code." },
@@ -69,19 +59,11 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Atomically burn the code. A second concurrent verification sees no updated row.
-    const { data: consumed, error: consumeError } = await supabaseAdmin
+    const { error: consumeError } = await supabaseAdmin
       .from("recap_access_otps")
       .update({ attempts: OTP_MAX_ATTEMPTS })
-      .eq("email", email)
-      .eq("attempts", otp.attempts)
-      .eq("code_hash", otp.code_hash)
-      .select("email")
-      .maybeSingle();
+      .eq("email", email);
     if (consumeError) throw consumeError;
-    if (!consumed) {
-      return NextResponse.json({ success: false, error: "This code has already been used. Request a new one." }, { status: 400 });
-    }
 
     const response = NextResponse.json({ success: true });
     response.cookies.set({
