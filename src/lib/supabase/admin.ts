@@ -33,3 +33,12 @@ export function isSupabaseConfigured(): boolean {
     )
   );
 }
+
+/** Tables protected by RLS must only be accessed with a server-side secret key. */
+export function isSupabaseAdminConfigured(): boolean {
+  return Boolean(process.env.SUPABASE_URL) && Boolean(
+    process.env.SUPABASE_SECRET_KEY ||
+      process.env.SUPABASE_SERVICE_ROLE_KEY ||
+      process.env.SUPABASE_KEY
+  );
+}
