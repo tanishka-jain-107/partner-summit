@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import PageHeader from "@/components/ui/PageHeader";
 import SessionsClient from "@/components/sessions/SessionsClient";
 import { supabaseAdmin, isSupabaseConfigured } from "@/lib/supabase/admin";
@@ -57,6 +58,18 @@ export default async function SessionsPage() {
           </span>
         }
       />
+
+      <section className="border-t border-white/15 bg-teal-dark py-10 text-cream lg:py-12">
+        <div className="mx-auto flex max-w-[80rem] flex-col gap-6 px-6 md:flex-row md:items-end md:justify-between">
+          <div>
+            <p className="text-micro font-semibold uppercase text-cyan-soft">Now streaming</p>
+            <h2 className="mt-3 font-display text-h2">AI That Works: From Pilots to P&amp;L</h2>
+          </div>
+          <Link href="/sessions/ai-that-works-from-pilots-to-p-and-l" className="self-start rounded-full bg-orange-bright px-5 py-3 text-micro font-semibold uppercase text-white transition hover:bg-orange-deep md:self-auto">
+            Watch the session
+          </Link>
+        </div>
+      </section>
 
       <div className="mx-auto max-w-[80rem] px-6 py-12 lg:py-20">
         <SessionsClient initialSlots={initialSlots} />
